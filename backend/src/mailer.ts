@@ -9,25 +9,54 @@ export interface ViewingRequest {
   residence?: string;
 }
 
-function getTransporter() {
+let cachedTestAccount: nodemailer.TestAccount | null = null;
+
+async function getTransporter(): Promise<{
+  transporter: nodemailer.Transporter;
+  fromEmail: string;
+  isEthereal: boolean;
+}> {
   const host = process.env.SMTP_HOST || "smtp.gmail.com";
   const port = Number(process.env.SMTP_PORT || 465);
   const secure = (process.env.SMTP_SECURE ?? "true") === "true";
   const user = process.env.SMTP_USER;
   const pass = process.env.SMTP_PASS;
 
-  if (!user || !pass) {
-    throw new Error(
-      "SMTP credentials are not configured. Set SMTP_USER and SMTP_PASS in backend/.env."
-    );
+  const hasRealCreds =
+    Boolean(user && pass) &&
+    user !== "your-email@gmail.com" &&
+    pass !== "your-16-char-app-password";
+
+  if (hasRealCreds && user && pass) {
+    return {
+      transporter: nodemailer.createTransport({
+        host,
+        port,
+        secure,
+        auth: { user, pass },
+      }),
+      fromEmail: user,
+      isEthereal: false,
+    };
   }
 
-  return nodemailer.createTransport({
-    host,
-    port,
-    secure,
-    auth: { user, pass },
-  });
+  if (!cachedTestAccount) {
+    cachedTestAccount = await nodemailer.createTestAccount();
+  }
+
+  return {
+    transporter: nodemailer.createTransport({
+      host: cachedTestAccount.smtp.host,
+      port: cachedTestAccount.smtp.port,
+      secure: cachedTestAccount.smtp.secure,
+      auth: {
+        user: cachedTestAccount.user,
+        pass: cachedTestAccount.pass,
+      },
+    }),
+    fromEmail: cachedTestAccount.user,
+    isEthereal: true,
+  };
 }
 
 function escapeHtml(input: string): string {
@@ -40,10 +69,12 @@ function escapeHtml(input: string): string {
 }
 
 export async function sendViewingEmails(data: ViewingRequest) {
-  const transporter = getTransporter();
+  const { transporter, fromEmail, isEthereal } = await getTransporter();
   const brand = process.env.BRAND_NAME || "Aurelia Residences";
-  const fromAddress = `"${brand} Concierge" <${process.env.SMTP_USER}>`;
-  const toAddress = process.env.CONTACT_TO_EMAIL || process.env.SMTP_USER!;
+  const fromAddress = `"${brand} Concierge" <${fromEmail}>`;
+  const toAddress = isEthereal
+    ? fromEmail
+    : process.env.CONTACT_TO_EMAIL || fromEmail;
 
   const safeName = escapeHtml(data.name);
   const safeEmail = escapeHtml(data.email);
@@ -73,7 +104,7 @@ export async function sendViewingEmails(data: ViewingRequest) {
     </div>
   `;
 
-  await transporter.sendMail({
+  const adminInfo = await transporter.sendMail({
     from: fromAddress,
     to: toAddress,
     replyTo: data.email,
@@ -81,6 +112,13 @@ export async function sendViewingEmails(data: ViewingRequest) {
     html: adminHtml,
     text: `New Private Viewing Request for ${brand}\nResidence: ${safeResidence}\nName: ${data.name}\nEmail: ${data.email}\nPhone: ${data.phone}\nPreferred Date: ${data.preferredDate}\nMessage: ${data.message}`,
   });
+
+  const previewUrl = isEthereal
+    ? nodemailer.getTestMessageUrl(adminInfo) || undefined
+    : undefined;
+  if (previewUrl) {
+    console.log("Ethereal SMTP Preview URL:", previewUrl);
+  }
 
   const visitorHtml = `
     <div style="font-family: 'Helvetica Neue', Arial, sans-serif; background:#090A0D; color:#F5F2EB; padding:36px; border-radius:12px; max-width:600px; margin:0 auto; border:1px solid #2A251B;">
@@ -116,5 +154,5 @@ export async function sendViewingEmails(data: ViewingRequest) {
     console.warn("Visitor confirmation email failed (admin email succeeded):", err);
   }
 
-  return { confirmationSent };
+  return { confirmationSent, previewUrl };
 }

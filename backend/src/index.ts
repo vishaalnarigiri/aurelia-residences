@@ -35,7 +35,7 @@ const app = new Elysia()
     "/api/contact",
     async ({ body, set }) => {
       try {
-        const { confirmationSent } = await sendViewingEmails({
+        const { confirmationSent, previewUrl } = await sendViewingEmails({
           name: body.name.trim(),
           email: body.email.trim(),
           phone: body.phone.trim(),
@@ -48,6 +48,7 @@ const app = new Elysia()
           success: true,
           message: "Your private viewing request has been received.",
           confirmationSent,
+          ...(previewUrl ? { previewUrl } : {}),
         };
       } catch (error) {
         console.error("Failed to send viewing email:", error);

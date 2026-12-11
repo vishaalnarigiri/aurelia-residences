@@ -25,11 +25,13 @@ export default function ContactModal({
   const [status, setStatus] = useState<"idle" | "success" | "error">("idle");
   const [feedback, setFeedback] = useState("");
   const [confirmationSent, setConfirmationSent] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setStatus("idle");
       setFeedback("");
+      setPreviewUrl(null);
       if (!preferredDate) {
         const nextWeek = new Date();
         nextWeek.setDate(nextWeek.getDate() + 3);
@@ -76,6 +78,7 @@ export default function ContactModal({
 
       setStatus("success");
       setConfirmationSent(Boolean(data.confirmationSent));
+      setPreviewUrl(typeof data.previewUrl === "string" ? data.previewUrl : null);
       setFeedback(
         data.message || "Your private viewing request has been sent."
       );
@@ -133,6 +136,18 @@ export default function ContactModal({
             {confirmationSent && (
               <p className="mt-2 text-xs text-emerald-300/90">
                 A confirmation email has also been sent to your inbox.
+              </p>
+            )}
+            {previewUrl && (
+              <p className="mt-2 text-xs text-gold-light">
+                <a
+                  href={previewUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline hover:text-white"
+                >
+                  Open SMTP Email Preview
+                </a>
               </p>
             )}
             <button
