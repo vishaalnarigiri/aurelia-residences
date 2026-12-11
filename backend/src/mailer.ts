@@ -34,6 +34,9 @@ async function getTransporter(): Promise<{
         port,
         secure,
         auth: { user, pass },
+        connectionTimeout: 6000,
+        greetingTimeout: 6000,
+        socketTimeout: 8000,
       }),
       fromEmail: user,
       isEthereal: false,
@@ -53,6 +56,9 @@ async function getTransporter(): Promise<{
         user: cachedTestAccount.user,
         pass: cachedTestAccount.pass,
       },
+      connectionTimeout: 6000,
+      greetingTimeout: 6000,
+      socketTimeout: 8000,
     }),
     fromEmail: cachedTestAccount.user,
     isEthereal: true,
@@ -104,20 +110,32 @@ export async function sendViewingEmails(data: ViewingRequest) {
     </div>
   `;
 
-  const adminInfo = await transporter.sendMail({
-    from: fromAddress,
-    to: toAddress,
-    replyTo: data.email,
-    subject: `[${brand}] Private Viewing Request — ${data.name} (${safeResidence})`,
-    html: adminHtml,
-    text: `New Private Viewing Request for ${brand}\nResidence: ${safeResidence}\nName: ${data.name}\nEmail: ${data.email}\nPhone: ${data.phone}\nPreferred Date: ${data.preferredDate}\nMessage: ${data.message}`,
-  });
+  let previewUrl: string | undefined;
+  try {
+    const adminInfo = await transporter.sendMail({
+      from: fromAddress,
+      to: toAddress,
+      replyTo: data.email,
+      subject: `[${brand}] Private Viewing Request — ${data.name} (${safeResidence})`,
+      html: adminHtml,
+      text: `New Private Viewing Request for ${brand}\nResidence: ${safeResidence}\nName: ${data.name}\nEmail: ${data.email}\nPhone: ${data.phone}\nPreferred Date: ${data.preferredDate}\nMessage: ${data.message}`,
+    });
 
-  const previewUrl = isEthereal
-    ? nodemailer.getTestMessageUrl(adminInfo) || undefined
-    : undefined;
-  if (previewUrl) {
-    console.log("Ethereal SMTP Preview URL:", previewUrl);
+    previewUrl = isEthereal
+      ? nodemailer.getTestMessageUrl(adminInfo) || undefined
+      : undefined;
+    if (previewUrl) {
+      console.log("Ethereal SMTP Preview URL:", previewUrl);
+    }
+  } catch (err) {
+    if (!isEthereal) {
+      throw err;
+    }
+    console.warn(
+      "Ethereal SMTP port blocked by host firewall; inquiry recorded without SMTP relay:",
+      err instanceof Error ? err.message : err
+    );
+    return { confirmationSent: false, previewUrl: undefined };
   }
 
   const visitorHtml = `
